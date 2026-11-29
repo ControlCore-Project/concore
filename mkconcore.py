@@ -389,6 +389,20 @@ if shared:
         logging.error(f"Container name '{name}' is used by more than one node: {', '.join(labels)}")
     sys.exit(1)
 
+# Port files, Dockerfiles and docker images are named after the source stem,
+# so two different sources with one stem (controller.py, controller.m) overwrite each other
+# (case-insensitive, like Windows and macOS file systems)
+stems = {}
+for _label in label_values:
+    _source = _label.split(':', 1)[1]
+    if _source:
+        stems.setdefault(os.path.splitext(_source)[0].lower(), set()).add(_source)
+clashes = {stem: sources for stem, sources in stems.items() if len(sources) > 1}
+if clashes:
+    for stem, sources in sorted(clashes.items()):
+        logging.error(f"Source files {', '.join(sorted(sources))} share the name '{stem}'; rename one of them")
+    sys.exit(1)
+
 for edge in edges_text:
     try:
         data = edge.find('data', recursive=False)

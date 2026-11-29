@@ -234,17 +234,38 @@ def run_wizard(console):
 # ---------------------------------------------------------------------------
 
 
-def _build_graphml(project_name, selected_langs):
+def _free_filename(default_filename, used_stems):
+    """Number the default filename until its stem is unused, then claim it."""
+    # port files are named by stem, so script.m must not sit beside script.py;
+    # compared case-insensitively, like Windows and macOS file systems
+    stem, dot, ext = default_filename.rpartition(".")
+    candidate, n = stem, 1
+    while candidate.lower() in used_stems:
+        n += 1
+        candidate = f"{stem}{n}"
+    used_stems.add(candidate.lower())
+    return f"{candidate}{dot}{ext}"
+
+
+def _stub_for(lang_key, filename):
+    stub = LANGUAGE_NODES[lang_key]["stub"]
+    if lang_key == "java":
+        class_name = Path(filename).stem
+        stub = stub.replace("public class Script", f"public class {class_name}")
+    return stub
+
+
+def _build_graphml(project_name, selected_langs, filenames):
     """Return a GraphML string with one unconnected node per selected language."""
     node_blocks = []
-    for idx, lang_key in enumerate(selected_langs, start=1):
+    for idx, (lang_key, filename) in enumerate(zip(selected_langs, filenames), start=1):
         info = LANGUAGE_NODES[lang_key]
         node_blocks.append(
             GRAPHML_NODE.format(
                 idx=idx,
                 y=100 + (idx - 1) * 100,  # stack vertically, 100 px apart
                 color=info["color"],
-                filename=info["filename"],
+                filename=filename,
             )
         )
     return GRAPHML_HEADER.format(
@@ -284,12 +305,20 @@ def init_project_interactive(name, selected_langs, console):
 
     # workflow.graphml
     workflow_file = project_path / "workflow.graphml"
-    workflow_file.write_text(_build_graphml(name, selected_langs), encoding="utf-8")
+    used_stems = set()
+    filenames = [
+        _free_filename(LANGUAGE_NODES[k]["filename"], used_stems)
+        for k in selected_langs
+    ]
+    workflow_file.write_text(
+        _build_graphml(name, selected_langs, filenames), encoding="utf-8"
+    )
 
     # one source stub per selected language
-    for lang_key in selected_langs:
-        info = LANGUAGE_NODES[lang_key]
-        (src_path / info["filename"]).write_text(info["stub"], encoding="utf-8")
+    for lang_key, filename in zip(selected_langs, filenames):
+        (src_path / filename).write_text(
+            _stub_for(lang_key, filename), encoding="utf-8"
+        )
 
     # README
     (project_path / "README.md").write_text(

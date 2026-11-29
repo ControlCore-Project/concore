@@ -23,11 +23,11 @@ def test_add_node_adds_source_and_graph_entry(project):
     result = CliRunner().invoke(cli, ["add-node", str(project), "--lang", "cpp"])
     assert result.exit_code == 0, result.output
     assert (
-        (project / "src" / "script.cpp")
+        (project / "src" / "script2.cpp")
         .read_text()
         .startswith('#include "concore.hpp"')
     )
-    assert _labels(project) == ["N1:script.py", "N2:script.cpp"]
+    assert _labels(project) == ["N1:script.py", "N2:script2.cpp"]
 
 
 def test_add_node_picks_unused_names(project):
@@ -42,10 +42,11 @@ def test_add_node_picks_unused_names(project):
 def test_add_node_renames_java_class_to_match_file(project):
     for _ in range(2):
         CliRunner().invoke(cli, ["add-node", str(project), "--lang", "java"])
-    assert "public class Script {" in (project / "src" / "Script.java").read_text()
-    second = (project / "src" / "Script2.java").read_text()
-    assert "public class Script2 {" in second
-    assert "public class Script {" not in second
+    # Script.java would share its port files with script.py on Windows/macOS
+    assert "public class Script2 {" in (project / "src" / "Script2.java").read_text()
+    second = (project / "src" / "Script3.java").read_text()
+    assert "public class Script3 {" in second
+    assert "public class Script2 {" not in second
 
 
 def test_added_node_is_placed_below_existing_nodes(project):
@@ -68,7 +69,8 @@ def test_add_node_uses_the_files_own_graphics_key_and_line_endings(project):
 
 
 def test_workflow_still_validates_after_adding_nodes(project):
-    CliRunner().invoke(cli, ["add-node", str(project), "--lang", "cpp"])
+    for lang in ("cpp", "octave"):
+        CliRunner().invoke(cli, ["add-node", str(project), "--lang", lang])
     result = CliRunner().invoke(
         cli,
         [
@@ -80,6 +82,7 @@ def test_workflow_still_validates_after_adding_nodes(project):
     )
     assert "has no filename" not in result.output
     assert "Missing source file" not in result.output
+    assert "share the name" not in result.output
 
 
 def test_add_node_requires_a_project(tmp_path):
@@ -91,3 +94,29 @@ def test_add_node_requires_a_project(tmp_path):
 def test_add_node_rejects_unknown_language(project):
     result = CliRunner().invoke(cli, ["add-node", str(project), "--lang", "cobol"])
     assert result.exit_code != 0
+
+
+def test_init_wizard_gives_each_language_its_own_stem(tmp_path, monkeypatch):
+    from concore_cli.commands.init import init_project_interactive
+
+    monkeypatch.chdir(tmp_path)
+    init_project_interactive("proj", ["python", "octave", "java"], _Quiet())
+    project = tmp_path / "proj"
+    assert _labels(project) == ["N1:script.py", "N2:script2.m", "N3:Script3.java"]
+    java = (project / "src" / "Script3.java").read_text()
+    assert "public class Script3 {" in java
+    result = CliRunner().invoke(
+        cli,
+        [
+            "validate",
+            str(project / "workflow.graphml"),
+            "--source",
+            str(project / "src"),
+        ],
+    )
+    assert "share the name" not in result.output
+
+
+class _Quiet:
+    def print(self, *args, **kwargs):
+        pass
