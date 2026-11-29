@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 from bs4 import BeautifulSoup
 from rich.panel import Panel
@@ -69,6 +70,8 @@ def _classify_message(message, bucket_name):
         return {"error_type": "node_parse_error"}
     if message.startswith("Duplicate node container name:"):
         return {"error_type": "duplicate_container_name"}
+    if message.startswith("Source files share the name"):
+        return {"error_type": "duplicate_source_stem"}
     if message.startswith("Duplicate node label:"):
         return {"error_type": "duplicate_node_label"}
     if message == "Edge missing source or target":
@@ -355,6 +358,20 @@ def validate_workflow(
                 errors.append(
                     f"Duplicate node container name: '{container}' "
                     f"used by {', '.join(sorted(labels))}"
+                )
+
+        # port files and docker images are named after the source stem
+        # (case-insensitive, like Windows and macOS file systems)
+        stems = {}
+        for label in node_labels:
+            source = label.split(":", 1)[1] if ":" in label else ""
+            if source:
+                stems.setdefault(os.path.splitext(source)[0].lower(), set()).add(source)
+        for stem, sources in sorted(stems.items()):
+            if len(sources) > 1:
+                errors.append(
+                    f"Source files share the name '{stem}': "
+                    f"{', '.join(sorted(sources))} (rename one of them)"
                 )
 
         node_ids = {node.get("id") for node in nodes if node.get("id")}

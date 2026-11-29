@@ -30,7 +30,7 @@ class _Console:
 def _setup(tmp_path, first, second):
     src = tmp_path / "src"
     src.mkdir()
-    for name in ("a.py", "b.py"):
+    for name in ("a.py", "b.py", "a.m"):
         (src / name).write_text("print('x')\n")
     wf = tmp_path / "w.graphml"
     wf.write_text(GRAPH.format(first=first, second=second))
@@ -79,3 +79,36 @@ def test_validate_reports_duplicate_container_name(tmp_path):
 def test_validate_accepts_distinct_container_names(tmp_path):
     wf, src = _setup(tmp_path, "ctrl:a.py", "plant:b.py")
     assert validate_workflow(str(wf), str(src), _Console()) is True
+
+
+def test_mkconcore_rejects_two_sources_with_same_stem(tmp_path):
+    # a.py and a.m would both write src/a.iport and src/a.oport
+    wf, src = _setup(tmp_path, "ctrl:a.py", "plant:a.m")
+    result = _run_mkconcore(tmp_path, wf, src)
+    assert result.returncode != 0
+    assert "share the name 'a'" in result.stdout + result.stderr
+
+
+def test_mkconcore_accepts_one_source_shared_by_two_nodes(tmp_path):
+    wf, src = _setup(tmp_path, "ctrl:a.py", "plant:a.py")
+    assert _run_mkconcore(tmp_path, wf, src).returncode == 0
+
+
+def test_validate_reports_two_sources_with_same_stem(tmp_path):
+    wf, src = _setup(tmp_path, "ctrl:a.py", "plant:a.m")
+    console = _Console()
+    assert validate_workflow(str(wf), str(src), console) is False
+    assert any("Source files share the name 'a'" in line for line in console.lines)
+
+
+def test_validate_accepts_one_source_shared_by_two_nodes(tmp_path):
+    wf, src = _setup(tmp_path, "ctrl:a.py", "plant:a.py")
+    assert validate_workflow(str(wf), str(src), _Console()) is True
+
+
+def test_validate_reports_stems_that_differ_only_in_case(tmp_path):
+    # a.iport and A.iport are one file on Windows and macOS
+    wf, src = _setup(tmp_path, "ctrl:a.py", "plant:A.m")
+    console = _Console()
+    assert validate_workflow(str(wf), str(src), console) is False
+    assert any("Source files share the name 'a'" in line for line in console.lines)
