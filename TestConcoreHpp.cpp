@@ -280,6 +280,19 @@ static void test_default_maxtime_reads_file() {
     rm("in1/concore.maxtime");
 }
 
+static void test_default_maxtime_keeps_fraction() {
+    setup_dirs();
+    write_file("in1/concore.maxtime", "2.5");
+
+    Concore c;
+    c.delay = 0;
+    c.default_maxtime(100);
+
+    check("default_maxtime from file==2.5", c.maxtime == 2.5);
+
+    rm("in1/concore.maxtime");
+}
+
 static void test_default_maxtime_fallback() {
     rm("in1/concore.maxtime");
 
@@ -392,6 +405,7 @@ int main() {
 
     // default_maxtime()
     test_default_maxtime_reads_file();
+    test_default_maxtime_keeps_fraction();
     test_default_maxtime_fallback();
 
     // tryparam()
