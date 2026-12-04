@@ -788,8 +788,8 @@ private:
                 val.insert(val.begin(),simtime+delta);
                 outfile<<'[';
                 for(int i=0;i<val.size()-1;i++)
-                    outfile<<val[i]<<',';
-                outfile<<val[val.size()-1]<<']';
+                    outfile<<concore_base::format_double(val[i])<<',';
+                outfile<<concore_base::format_double(val[val.size()-1])<<']';
                 outfile.close();
                 // simtime must not be mutated here (issue #385).
                 note_write(delta);
@@ -851,8 +851,8 @@ private:
         val.insert(val.begin(),simtime+delta);
         outfile<<'[';
         for(int i=0;i<val.size()-1;i++)
-            outfile<<val[i]<<',';
-        outfile<<val[val.size()-1]<<']';
+            outfile<<concore_base::format_double(val[i])<<',';
+        outfile<<concore_base::format_double(val[val.size()-1])<<']';
         std::string result = outfile.str();
         if (result.size() >= SHM_SIZE) {
             throw std::runtime_error(
