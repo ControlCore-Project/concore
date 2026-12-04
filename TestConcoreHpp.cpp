@@ -134,6 +134,24 @@ static void test_write_FM_creates_file() {
     rm("out1/w_out");
 }
 
+static void test_write_FM_keeps_full_precision() {
+    setup_dirs();
+
+    Concore c;
+    c.delay = 0;
+    c.simtime = 2.0;
+
+    c.write_FM(1, "w_prec", vector<double>{3.141592653589793, 0.1, 1234567.0});
+
+    std::ifstream f("out1/w_prec");
+    std::ostringstream ss;
+    ss << f.rdbuf();
+
+    check("write_FM keeps full precision", ss.str() == "[2,3.141592653589793,0.1,1234567]");
+
+    rm("out1/w_prec");
+}
+
 // ------------- unchanged() -----------------------------------------------
 
 // issue #608: write() leaves simtime alone, the next read moves it forward
@@ -371,6 +389,7 @@ int main() {
     test_read_FM_missing_file_uses_initstr();
     test_read_result_missing_file_status();
     test_write_FM_creates_file();
+    test_write_FM_keeps_full_precision();
     test_write_moves_simtime_forward_on_next_read();
     test_writes_in_one_step_advance_once();
 
