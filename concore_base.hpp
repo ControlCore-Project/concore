@@ -238,6 +238,29 @@ inline ConcoreValue parse_literal(const std::string& s) {
 }
 
 /**
+ * Skips a (possibly nested) dict literal starting at s[pos] == '{'.
+ * Braces inside quoted strings are ignored.
+ */
+inline void skip_literal_dict(const std::string& s, size_t& pos) {
+    int depth = 0;
+    while (pos < s.size()) {
+        char c = s[pos];
+        if (c == '\'' || c == '"') {
+            parse_literal_string(s, pos);
+            continue;
+        }
+        if (c == '{') {
+            ++depth;
+        } else if (c == '}' && --depth == 0) {
+            ++pos;
+            return;
+        }
+        ++pos;
+    }
+    throw std::runtime_error("Invalid concore payload: unterminated dict");
+}
+
+/**
  * Parses a Python-style dict string into a string→string map.
  * Format: {'key1': val1, 'key2': val2}
  * Handles both quoted and unquoted keys/values.
@@ -269,7 +292,10 @@ inline std::map<std::string, std::string> parsedict(const std::string& str) {
 
         skip_ws(trimmed, pos);
         size_t val_start = pos;
-        parse_literal_value(trimmed, pos);
+        if (pos < trimmed.size() && trimmed[pos] == '{')
+            skip_literal_dict(trimmed, pos);  // nested dict: keep its text as the value
+        else
+            parse_literal_value(trimmed, pos);
         std::string val = stripquotes(stripstr(trimmed.substr(val_start, pos - val_start)));
 
         if (!key.empty()) result[key] = val;
