@@ -1,3 +1,4 @@
+import ast
 import time
 import logging
 import os
@@ -237,6 +238,25 @@ last_read_status = "SUCCESS"
 # I/O Handling (File + ZMQ)
 # ===================================================================
 
+_NONFINITE_NAMES = {"nan": float("nan"), "inf": float("inf")}
+
+
+class _NonFiniteToConstant(ast.NodeTransformer):
+    def visit_Name(self, node):
+        if node.id in _NONFINITE_NAMES:
+            return ast.copy_location(ast.Constant(_NONFINITE_NAMES[node.id]), node)
+        return node
+
+
+def _literal_eval_payload(text):
+    """literal_eval that also takes the bare nan/inf that write() puts in a file."""
+    try:
+        return literal_eval(text)
+    except (ValueError, SyntaxError):
+        tree = ast.parse(text.strip(), mode="eval")
+        return literal_eval(_NonFiniteToConstant().visit(tree))
+
+
 def unchanged(mod):
     """Check if global string `s` is unchanged since last call."""
     if mod.olds == mod.s:
@@ -357,8 +377,8 @@ def read(mod, port_identifier, name, initstr_val):
 
     # Try parsing
     try:
-        inval = literal_eval(ins)
-        if isinstance(inval, list) and len(inval) > 0: 
+        inval = _literal_eval_payload(ins)
+        if isinstance(inval, list) and len(inval) > 0:
             current_simtime_from_file = inval[0]
             if isinstance(current_simtime_from_file, (int, float)):
                  mod.simtime = max(mod.simtime, current_simtime_from_file)
