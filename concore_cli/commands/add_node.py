@@ -38,6 +38,16 @@ def _pick_index(node_ids, labels):
     return i
 
 
+def _insert_node_xml(text, close, node_xml, newline):
+    """Insert node_xml before </graph>, preserving indentation when on its own line."""
+    prev_nl = text.rfind(newline, 0, close)
+    if prev_nl != -1:
+        line_start = prev_nl + len(newline)
+        if not text[line_start:close].strip():
+            return text[:line_start] + node_xml + newline + text[line_start:]
+    return text[:close] + newline + node_xml + newline + text[close:]
+
+
 def add_node(project_dir, lang, console):
     project_path = Path(project_dir)
     workflow = project_path / "workflow.graphml"
@@ -79,8 +89,7 @@ def add_node(project_dir, lang, console):
     src_path.mkdir(exist_ok=True)
     (src_path / filename).write_text(stub, encoding="utf-8")
 
-    line_start = text.rfind(newline, 0, close) + len(newline)
-    updated = text[:line_start] + node_xml + newline + text[line_start:]
+    updated = _insert_node_xml(text, close, node_xml, newline)
     workflow.write_bytes(updated.encode("utf-8"))
 
     console.print(
