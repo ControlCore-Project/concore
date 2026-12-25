@@ -91,3 +91,86 @@ def test_add_node_requires_a_project(tmp_path):
 def test_add_node_rejects_unknown_language(project):
     result = CliRunner().invoke(cli, ["add-node", str(project), "--lang", "cobol"])
     assert result.exit_code != 0
+
+
+def test_add_node_single_line_graphml(tmp_path):
+    wf = tmp_path / "workflow.graphml"
+    wf.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<graphml xmlns="http://graphml.graphdrawing.org/xmlns" '
+        'xmlns:y="http://www.yworks.com/xml/graphml">'
+        '<key id="d6" for="node" yfiles.type="nodegraphics"/>'
+        '<graph edgedefault="directed" id="1">'
+        '<node id="n1"><data key="d6"><y:ShapeNode>'
+        "<y:NodeLabel>N1:script.py</y:NodeLabel>"
+        "</y:ShapeNode></data></node>"
+        "</graph></graphml>",
+        encoding="utf-8",
+    )
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "script.py").write_text("", encoding="utf-8")
+
+    result = CliRunner().invoke(cli, ["add-node", str(tmp_path), "--lang", "cpp"])
+    assert result.exit_code == 0, result.output
+
+    updated = wf.read_text(encoding="utf-8")
+    assert updated.startswith('<?xml version="1.0"')
+    assert _labels(tmp_path) == ["N1:script.py", "N2:script.cpp"]
+
+    val = CliRunner().invoke(
+        cli, ["validate", str(wf), "--source", str(tmp_path / "src")]
+    )
+    assert val.exit_code == 0, val.output
+
+
+def test_add_node_single_line_graph_with_trailing_crlf(tmp_path):
+    wf = tmp_path / "workflow.graphml"
+    content = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<graphml xmlns="http://graphml.graphdrawing.org/xmlns" '
+        'xmlns:y="http://www.yworks.com/xml/graphml">'
+        '<key id="d6" for="node" yfiles.type="nodegraphics"/>'
+        '<graph edgedefault="directed" id="1">'
+        '<node id="n1"><data key="d6"><y:ShapeNode>'
+        "<y:NodeLabel>N1:script.py</y:NodeLabel>"
+        "</y:ShapeNode></data></node>"
+        "</graph>\r\n</graphml>\r\n"
+    )
+    wf.write_bytes(content.encode("utf-8"))
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "script.py").write_text("", encoding="utf-8")
+
+    result = CliRunner().invoke(cli, ["add-node", str(tmp_path), "--lang", "python"])
+    assert result.exit_code == 0, result.output
+
+    raw = wf.read_bytes().decode("utf-8")
+    assert raw.startswith('<?xml version="1.0"')
+    assert "\r\n" in raw and "\n" not in raw.replace("\r\n", "")
+    assert _labels(tmp_path) == ["N1:script.py", "N2:script2.py"]
+
+
+def test_add_node_same_line_markup_before_closing_graph(tmp_path):
+    wf = tmp_path / "workflow.graphml"
+    wf.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<graphml xmlns="http://graphml.graphdrawing.org/xmlns" '
+        'xmlns:y="http://www.yworks.com/xml/graphml">'
+        '<key id="d6" for="node" yfiles.type="nodegraphics"/>'
+        '<graph edgedefault="directed" id="1">'
+        '<node id="n1"><data key="d6"><y:ShapeNode>'
+        "<y:NodeLabel>N1:script.py</y:NodeLabel>"
+        "</y:ShapeNode></data></node>"
+        "</graph></graphml>\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "script.py").write_text("", encoding="utf-8")
+
+    result = CliRunner().invoke(cli, ["add-node", str(tmp_path), "--lang", "java"])
+    assert result.exit_code == 0, result.output
+
+    updated = wf.read_text(encoding="utf-8")
+    assert (
+        updated.index("<graph ") < updated.index('id="n2"') < updated.index("</graph>")
+    )
+    assert _labels(tmp_path) == ["N1:script.py", "N2:Script.java"]
