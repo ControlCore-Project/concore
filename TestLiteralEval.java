@@ -42,6 +42,8 @@ public class TestLiteralEval {
         testJsonKeywordNull();
         testJsonMixedList();
         testJsonRoundTrip();
+        testNonFiniteNumbers();
+        testSignedWordRejected();
 
         System.out.println("\n=== Results: " + passed + " passed, " + failed + " failed out of " + (passed + failed) + " tests ===");
         if (failed > 0) {
@@ -309,5 +311,32 @@ public class TestLiteralEval {
         check("json round-trip false", Boolean.FALSE, result.get(3));
         check("json round-trip null", null, result.get(4));
         check("json round-trip string", "hello", result.get(5));
+    }
+
+    static void testNonFiniteNumbers() {
+        // python/c++ write nan/inf, java and json.dumps write NaN/Infinity
+        @SuppressWarnings("unchecked")
+        List<Object> result = (List<Object>) concoredocker.literalEval(
+                "[nan, inf, -inf, NaN, Infinity, -Infinity, +inf, -nan]");
+        check("nan", Double.NaN, result.get(0));
+        check("inf", Double.POSITIVE_INFINITY, result.get(1));
+        check("-inf", Double.NEGATIVE_INFINITY, result.get(2));
+        check("NaN", Double.NaN, result.get(3));
+        check("Infinity", Double.POSITIVE_INFINITY, result.get(4));
+        check("-Infinity", Double.NEGATIVE_INFINITY, result.get(5));
+        check("+inf", Double.POSITIVE_INFINITY, result.get(6));
+        check("-nan", Double.NaN, result.get(7));
+    }
+
+    static void testSignedWordRejected() {
+        for (String bad : new String[] {"-True", "-None", "-foo", "Infinityx", "nanx"}) {
+            try {
+                concoredocker.literalEval(bad);
+                System.out.println("FAIL: '" + bad + "' should throw");
+                failed++;
+            } catch (IllegalArgumentException e) {
+                check("'" + bad + "' throws", true, true);
+            }
+        }
     }
 }
