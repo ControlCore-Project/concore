@@ -18,6 +18,8 @@ public class TestConcoreApi {
         testWriteProducesCorrectFormat();
         testReadParsesFileAndStripsSimtime();
         testReadWriteRoundtrip();
+        testReadWriteRoundtripNonFinite();
+        testReadNonFiniteFromPython();
         testSimtimeAdvancesWithDelta();
         testWriteAdvancesSimtimeOnNextRead();
         testUnchangedReturnsFalseAfterRead();
@@ -141,6 +143,39 @@ public class TestConcoreApi {
         check("roundtrip: size", 2, inVals.data.size());
         check("roundtrip: val1", 7.0, inVals.data.get(0));
         check("roundtrip: val2", 8.0, inVals.data.get(1));
+    }
+
+    static void testReadWriteRoundtripNonFinite() {
+        Path tmp = makeTempDir();
+        String base = basePath(tmp);
+        concore.resetState();
+        concore.setInPath(base);
+        concore.setOutPath(base);
+        try {
+            Files.createDirectories(portDir(base, 1));
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+
+        List<Object> outVals = Arrays.asList(1.5, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY);
+        concore.write(1, "data", outVals, 1);
+
+        concore.ReadResult inVals = concore.read(1, "data", "[0.0, 0.0]");
+        check("nonfinite roundtrip: status", concore.ReadStatus.SUCCESS, inVals.status);
+        check("nonfinite roundtrip: values", outVals, inVals.data);
+    }
+
+    static void testReadNonFiniteFromPython() {
+        Path tmp = makeTempDir();
+        String base = basePath(tmp);
+        concore.resetState();
+        concore.setInPath(base);
+        writeFile(base, 1, "data", "[0, 1.5, nan, inf, -inf]");
+
+        concore.ReadResult result = concore.read(1, "data", "[0.0, 0.0]");
+        check("python nan/inf: status", concore.ReadStatus.SUCCESS, result.status);
+        check("python nan/inf: values",
+                Arrays.asList(1.5, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY), result.data);
     }
 
     static void testSimtimeAdvancesWithDelta() {
