@@ -743,8 +743,21 @@ class ConcoreJavaRuntimeCore {
 
         Number parseNumber() {
             int start = pos;
+            boolean negative = false;
             if (pos < input.length() && (input.charAt(pos) == '-' || input.charAt(pos) == '+')) {
+                negative = input.charAt(pos) == '-';
                 pos++;
+            }
+            // -inf from python/c++, -Infinity from java, -nan from glibc
+            if (pos < input.length() && Character.isLetter(input.charAt(pos))) {
+                Object word = parseKeyword();
+                if (word instanceof Double && ((Double) word).isNaN()) {
+                    return Double.NaN;
+                }
+                if (word instanceof Double && ((Double) word).isInfinite()) {
+                    return negative ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY;
+                }
+                throw new IllegalArgumentException("Invalid number at position " + start);
             }
             boolean hasDecimal = false;
             boolean hasExponent = false;
@@ -797,6 +810,13 @@ class ConcoreJavaRuntimeCore {
                 case "None":
                 case "null":
                     return null;
+                // nan/inf as python and c++ write them, NaN/Infinity as java does
+                case "nan":
+                case "NaN":
+                    return Double.NaN;
+                case "inf":
+                case "Infinity":
+                    return Double.POSITIVE_INFINITY;
                 default:
                     throw new IllegalArgumentException("Unknown keyword: '" + word + "' at position " + start);
             }
