@@ -7,8 +7,10 @@
  * Add -DTEST_DOCKER_HEADER to run the same tests against concoredocker.hpp.
  */
 
+#include <chrono>
 #include <iostream>
 #include <string>
+#include <thread>
 #include <vector>
 #include <cmath>
 
@@ -124,11 +126,44 @@ static void test_req_recovers_after_missing_reply() {
     check("late reply is dropped", reply.size() == 2 && approx(reply[1], 7));
 }
 
+// With no receiver, a bound PUSH socket times out on send. The message must
+// still arrive when the receiver joins after the first attempt.
+static std::string send_before_receiver_joins(const std::string& address, bool as_string) {
+    concore_base::ZeroMQPort push("bind", address, ZMQ_PUSH);
+    push.socket.set(zmq::sockopt::sndtimeo, 200);
+
+    std::string got = "<timeout>";
+    std::thread receiver([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        zmq::context_t ctx{1};
+        zmq::socket_t pull{ctx, ZMQ_PULL};
+        pull.set(zmq::sockopt::linger, 0);
+        pull.set(zmq::sockopt::rcvtimeo, 2000);
+        pull.connect(address);
+        zmq::message_t m;
+        if (pull.recv(m, zmq::recv_flags::none)) got = m.to_string();
+    });
+    if (as_string)
+        push.send_string_with_retry("ok");
+    else
+        push.send_with_retry({0, 42});
+    receiver.join();
+    return got;
+}
+
+static void test_send_retries_after_timeout() {
+    check("list send retries after a timeout",
+          send_before_receiver_joins("tcp://127.0.0.1:5595", false) == "[0, 42]");
+    check("string send retries after a timeout",
+          send_before_receiver_joins("tcp://127.0.0.1:5596", true) == "ok");
+}
+
 int main() {
     test_round_trip();
     test_write_zmq_fixture_cases();
     test_write_zmq_keeps_full_precision();
     test_req_recovers_after_missing_reply();
+    test_send_retries_after_timeout();
     std::cout << "\n" << passed << " passed, " << failed << " failed" << std::endl;
     return failed ? 1 : 0;
 }
