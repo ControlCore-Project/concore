@@ -589,25 +589,28 @@ if node_edge_params:
             nodes_dict[node_id] = f"{container_name}:{new_script_relpath}"
             logging.info(f"Node ID '{node_id}' ('{container_name}') updated to use specialized script '{new_script_relpath}'.")
 
-#not right for PM2_1_1 and PM2_1_2
-volswr = len(nodes_dict)*['']
-i = 0
-for edges in edges_dict:
-  volswr[nodes_num[edges_dict[edges][0]]] += ' -v '+str(edges)+OUTDIRNAME+str(volswr[nodes_num[edges_dict[edges][0]]].count('-v')+1)
-  i += 1
+# Number ports from the graph. Edge names can themselves contain "-v".
+output_edges = [[] for _ in nodes_dict]
+indir = [[] for _ in nodes_dict]
+volswr = [''] * len(nodes_dict)
+volsro = [''] * len(nodes_dict)
+for edge, (source, targets) in edges_dict.items():
+    writer = nodes_num[source]
+    output_edges[writer].append(edge)
+    volswr[writer] += f" -v {edge}{OUTDIRNAME}{len(output_edges[writer])}"
+    for target in targets:
+        reader = nodes_num[target]
+        pair = f"{edge}{INDIRNAME}{len(indir[reader]) + 1}"
+        indir[reader].append(pair)
+        volsro[reader] += f" -v {pair}:ro"
 
-
-#save indir
-indir = len(nodes_dict)*[[]]
-volsro = len(nodes_dict)*['']
-i = 0
-for edges in edges_dict:
-   for dest in (edges_dict[edges])[1]:
-     incount = volsro[nodes_num[dest]].count('-v')
-     volIndirPair = str(edges)+INDIRNAME+str(incount+1)
-     indir[nodes_num[dest]] = indir[nodes_num[dest]] + [volIndirPair]
-     volsro[nodes_num[dest]] += ' -v '+volIndirPair+':ro'
-     i += 1
+# Port-only nodes have no study scripts to manage their outputs.
+study_edges = [
+    edge
+    for label, outputs in zip(nodes_dict.values(), output_edges)
+    if label.split(':', 1)[1]
+    for edge in outputs
+]
 
 # copy sourcedir into ./src
 # --- Modified file copying loop ---
@@ -992,56 +995,26 @@ if (concoretype=="docker"):
     fstop.close()
 
     fclear.write('#!/bin/bash' + "\n")
-    i=0 #  9/13/21
-    for node in nodes_dict:
-        containername,sourcecode = nodes_dict[node].split(':')
-        if len(sourcecode)!=0:
-            dockername = sourcecode.rsplit(".", 1)[0] #3/28/21
-            writeedges = volswr[i]
-            while writeedges.find(":") != -1: 
-                #scape volume path using shlex.quote for Docker commands (defense-in-depth)
-                volume_path = writeedges.split(":")[0].split("-v")[1].strip()
-                fclear.write(DOCKEREXE+' volume rm ' + shlex.quote(volume_path) +"\n") # Added strip() and quote
-                writeedges = writeedges[writeedges.find(":")+1:]
-        i=i+1
+    for volume_path in study_edges:
+        fclear.write(DOCKEREXE+' volume rm ' + shlex.quote(volume_path) +"\n")
     fclear.close()
 
+    study_mounts = "".join(
+        f" -v {shlex.quote(edge)}:/{shlex.quote(edge)}" for edge in study_edges
+    )
     fmaxtime.write('#!/bin/bash' + "\n")
     fmaxtime.write('echo "$1" >concore.maxtime\n')
     fmaxtime.write('echo "FROM alpine:3.8" > Dockerfile\n')
     fmaxtime.write(f'{DOCKEREXE} build -t docker-concore .\n')
     fmaxtime.write(f'{DOCKEREXE} run --name=concore')
-    # -v VCZ:/VCZ -v VPZ:/VPZ 
-    i=0 #  9/12/21
-    for node in nodes_dict:
-        containername,sourcecode = nodes_dict[node].split(':')
-        if len(sourcecode)!=0:
-            dockername = sourcecode.rsplit(".", 1)[0] #3/28/21
-            writeedges = volswr[i]
-            while writeedges.find(":") != -1: 
-                fmaxtime.write(' -v ')
-                # escape volume paths in Docker run
-                vol_path = writeedges.split(":")[0].split("-v ")[1].strip()
-                fmaxtime.write(shlex.quote(vol_path)+":/")
-                fmaxtime.write(shlex.quote(vol_path))
-                writeedges = writeedges[writeedges.find(":")+1:]
-        i=i+1
+    fmaxtime.write(study_mounts)
     fmaxtime.write(' docker-concore >/dev/null &\n')
     fmaxtime.write('sleep 3\n')  # 12/6/21
     fmaxtime.write('echo "copying concore.maxtime=$1"\n')
-    i=0 #  9/12/21
-    for node in nodes_dict:
-        containername,sourcecode = nodes_dict[node].split(':')
-        if len(sourcecode)!=0:
-            dockername = sourcecode.rsplit(".", 1)[0] #3/28/21
-            writeedges = volswr[i]
-            while writeedges.find(":") != -1: 
-                fmaxtime.write(f'{DOCKEREXE} cp concore.maxtime concore:/')
-                # escape destination path in docker cp
-                vol_path = writeedges.split(":")[0].split("-v ")[1].strip()
-                fmaxtime.write(shlex.quote(vol_path+"/concore.maxtime")+"\n")
-                writeedges = writeedges[writeedges.find(":")+1:]
-        i=i+1
+    for vol_path in study_edges:
+        fmaxtime.write(f'{DOCKEREXE} cp concore.maxtime concore:/')
+        # escape destination path in docker cp
+        fmaxtime.write(shlex.quote(vol_path+"/concore.maxtime")+"\n")
     fmaxtime.write(f'{DOCKEREXE} stop concore \n')
     fmaxtime.write(f'{DOCKEREXE} rm concore\n')
     fmaxtime.write(f'{DOCKEREXE} rmi docker-concore\n')
@@ -1054,37 +1027,14 @@ if (concoretype=="docker"):
     fparams.write('echo "FROM alpine:3.8" > Dockerfile\n')
     fparams.write(f'{DOCKEREXE} build -t docker-concore .\n')
     fparams.write(f'{DOCKEREXE} run --name=concore')
-    # -v VCZ:/VCZ -v VPZ:/VPZ 
-    i=0 #  9/12/21
-    for node in nodes_dict:
-        containername,sourcecode = nodes_dict[node].split(':')
-        if len(sourcecode)!=0:
-            dockername = sourcecode.rsplit(".", 1)[0] #3/28/21
-            writeedges = volswr[i]
-            while writeedges.find(":") != -1: 
-                fparams.write(' -v ')
-                #escape volume paths
-                vol_path = writeedges.split(":")[0].split("-v ")[1].strip()
-                fparams.write(shlex.quote(vol_path)+":/")
-                fparams.write(shlex.quote(vol_path))
-                writeedges = writeedges[writeedges.find(":")+1:]
-        i=i+1
+    fparams.write(study_mounts)
     fparams.write(' docker-concore >/dev/null &\n')
     fparams.write('sleep 3\n')  # 12/6/21
     fparams.write('echo "copying concore.params=$1"\n')
-    i=0 #  9/12/21
-    for node in nodes_dict:
-        containername,sourcecode = nodes_dict[node].split(':')
-        if len(sourcecode)!=0:
-            dockername = sourcecode.rsplit(".", 1)[0] #3/28/21
-            writeedges = volswr[i]
-            while writeedges.find(":") != -1: 
-                fparams.write(f'{DOCKEREXE} cp concore.params concore:/')
-                # escape destination path
-                vol_path = writeedges.split(":")[0].split("-v ")[1].strip()
-                fparams.write(shlex.quote(vol_path+"/concore.params")+"\n")
-                writeedges = writeedges[writeedges.find(":")+1:]
-        i=i+1
+    for vol_path in study_edges:
+        fparams.write(f'{DOCKEREXE} cp concore.params concore:/')
+        # escape destination path
+        fparams.write(shlex.quote(vol_path+"/concore.params")+"\n")
     fparams.write(f'{DOCKEREXE} stop concore \n')
     fparams.write(f'{DOCKEREXE} rm concore\n')
     fparams.write(f'{DOCKEREXE} rmi docker-concore\n')
@@ -1096,37 +1046,14 @@ if (concoretype=="docker"):
     funlock.write('echo "FROM alpine:3.8" > Dockerfile\n')
     funlock.write(f'{DOCKEREXE} build -t docker-concore .\n')
     funlock.write(f'{DOCKEREXE} run --name=concore')
-    # -v VCZ:/VCZ -v VPZ:/VPZ 
-    i=0 #  9/12/21
-    for node in nodes_dict:
-        containername,sourcecode = nodes_dict[node].split(':')
-        if len(sourcecode)!=0:
-            dockername = sourcecode.rsplit(".", 1)[0] #3/28/21
-            writeedges = volswr[i]
-            while writeedges.find(":") != -1: 
-                funlock.write(' -v ')
-                # escape volume paths
-                vol_path = writeedges.split(":")[0].split("-v ")[1].strip()
-                funlock.write(shlex.quote(vol_path)+":/")
-                funlock.write(shlex.quote(vol_path))
-                writeedges = writeedges[writeedges.find(":")+1:]
-        i=i+1
+    funlock.write(study_mounts)
     funlock.write(' docker-concore >/dev/null &\n')
     funlock.write('sleep 1\n')
     funlock.write('echo "copying concore.apikey"\n')
-    i=0 #  9/12/21
-    for node in nodes_dict:
-        containername,sourcecode = nodes_dict[node].split(':')
-        if len(sourcecode)!=0:
-            dockername = sourcecode.rsplit(".", 1)[0] #3/28/21
-            writeedges = volswr[i]
-            while writeedges.find(":") != -1: 
-                funlock.write(f'{DOCKEREXE} cp ~/concore.apikey concore:/')
-                # escape destination path
-                vol_path = writeedges.split(":")[0].split("-v ")[1].strip()
-                funlock.write(shlex.quote(vol_path+"/concore.apikey")+"\n")
-                writeedges = writeedges[writeedges.find(":")+1:]
-        i=i+1
+    for vol_path in study_edges:
+        funlock.write(f'{DOCKEREXE} cp ~/concore.apikey concore:/')
+        # escape destination path
+        funlock.write(shlex.quote(vol_path+"/concore.apikey")+"\n")
     funlock.write(f'{DOCKEREXE} stop concore \n')
     funlock.write(f'{DOCKEREXE} rm concore\n')
     funlock.write(f'{DOCKEREXE} rmi docker-concore\n')
@@ -1459,77 +1386,39 @@ fstop.close()
 
 if concoretype=="posix":
     fclear.write('#!/bin/bash' + "\n")
-i=0 #  9/13/21
-for node in nodes_dict:
-    containername,sourcecode = nodes_dict[node].split(':')
-    if len(sourcecode)!=0:
-        dockername = sourcecode.rsplit(".", 1)[0] #3/28/21
-        writeedges = volswr[i]
-        while writeedges.find(":") != -1: 
-            path_part = writeedges.split(":")[0].split("-v")[1].strip()
-            if concoretype=="windows":
-                fclear.write('del /Q "' + path_part + '\\*"\n')
-            else:
-                # FIX: Safer wildcard removal. 
-                # Avoid quoting the wildcard itself ('path/*'). Instead cd into directory and remove contents.
-                # The subshell keeps the cd from carrying over to the next edge's line.
-                fclear.write(f'(cd {shlex.quote(path_part)} && rm -f *)\n')
-            writeedges = writeedges[writeedges.find(":")+1:]
-    i=i+1
+for path_part in study_edges:
+    if concoretype=="windows":
+        fclear.write('del /Q "' + path_part + '\\*"\n')
+    else:
+        # Keep the wildcard unquoted and isolate each directory change.
+        fclear.write(f'(cd {shlex.quote(path_part)} && rm -f *)\n')
 fclear.close()
 
 if concoretype=="posix":
     fmaxtime.write('#!/bin/bash' + "\n")
-i=0 #  9/12/21
-for node in nodes_dict:
-    containername,sourcecode = nodes_dict[node].split(':')
-    if len(sourcecode)!=0:
-        dockername = sourcecode.rsplit(".", 1)[0] #3/28/21
-        writeedges = volswr[i]
-        while writeedges.find(":") != -1: 
-            path_part = writeedges.split(":")[0].split("-v")[1].strip()
-            if concoretype=="windows":
-                fmaxtime.write('echo %1 >"' + path_part + '\\concore.maxtime"\n')
-            else:
-                fmaxtime.write('echo "$1" >' + shlex.quote(path_part + "/concore.maxtime") + '\n')
-            writeedges = writeedges[writeedges.find(":")+1:]
-    i=i+1
+for path_part in study_edges:
+    if concoretype=="windows":
+        fmaxtime.write('echo %1 >"' + path_part + '\\concore.maxtime"\n')
+    else:
+        fmaxtime.write('echo "$1" >' + shlex.quote(path_part + "/concore.maxtime") + '\n')
 fmaxtime.close()
 
 if concoretype=="posix":
     fparams.write('#!/bin/bash' + "\n")
-i=0 #  9/18/22
-for node in nodes_dict:
-    containername,sourcecode = nodes_dict[node].split(':')
-    if len(sourcecode)!=0:
-        dockername = sourcecode.rsplit(".", 1)[0] #3/28/21
-        writeedges = volswr[i]
-        while writeedges.find(":") != -1: 
-            path_part = writeedges.split(":")[0].split("-v")[1].strip()
-            if concoretype=="windows":
-                fparams.write('echo %1 >"' + path_part + '\\concore.params"\n')
-            else:
-                fparams.write('echo "$1" >' + shlex.quote(path_part + "/concore.params") + '\n')
-            writeedges = writeedges[writeedges.find(":")+1:]
-    i=i+1
+for path_part in study_edges:
+    if concoretype=="windows":
+        fparams.write('echo %1 >"' + path_part + '\\concore.params"\n')
+    else:
+        fparams.write('echo "$1" >' + shlex.quote(path_part + "/concore.params") + '\n')
 fparams.close()
 
 if concoretype=="posix":
     funlock.write('#!/bin/bash' + "\n")
-i=0 #  9/12/21
-for node in nodes_dict:
-    containername,sourcecode = nodes_dict[node].split(':')
-    if len(sourcecode)!=0:
-        dockername = sourcecode.rsplit(".", 1)[0] #3/28/21
-        writeedges = volswr[i]
-        while writeedges.find(":") != -1: 
-            path_part = writeedges.split(":")[0].split("-v")[1].strip()
-            if concoretype=="windows":
-                funlock.write('copy %HOMEDRIVE%%HOMEPATH%\\concore.apikey "' + path_part + '\\concore.apikey"\n')
-            else:
-                funlock.write('cp ~/concore.apikey ' + shlex.quote(path_part + "/concore.apikey") + '\n')
-            writeedges = writeedges[writeedges.find(":")+1:]
-    i=i+1
+for path_part in study_edges:
+    if concoretype=="windows":
+        funlock.write('copy %HOMEDRIVE%%HOMEPATH%\\concore.apikey "' + path_part + '\\concore.apikey"\n')
+    else:
+        funlock.write('cp ~/concore.apikey ' + shlex.quote(path_part + "/concore.apikey") + '\n')
 funlock.close()
 
 
