@@ -1,3 +1,2 @@
-cp ~/Downloads/*.graphml .
-rm ~/Downloads/*.graphml 
+cp ~/Downloads/*.graphml . && rm ~/Downloads/*.graphml 
 
