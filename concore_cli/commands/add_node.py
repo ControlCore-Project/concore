@@ -3,7 +3,7 @@ from pathlib import Path
 
 from rich.panel import Panel
 
-from .init import GRAPHML_NODE, LANGUAGE_NODES
+from .init import GRAPHML_NODE, LANGUAGE_NODES, _free_filename, _stub_for
 
 LANGUAGES = tuple(LANGUAGE_NODES)
 
@@ -20,15 +20,6 @@ def _nodegraphics_key(text):
             if match:
                 return match.group(1)
     return None
-
-
-def _pick_filename(default_filename, src_path, used_files):
-    stem, dot, ext = default_filename.rpartition(".")
-    candidate, n = default_filename, 1
-    while (src_path / candidate).exists() or candidate in used_files:
-        n += 1
-        candidate = f"{stem}{n}{dot}{ext}"
-    return candidate
 
 
 def _pick_index(node_ids, labels):
@@ -61,15 +52,15 @@ def add_node(project_dir, lang, console):
     src_path = project_path / "src"
     labels = [m.strip() for m in LABEL_RE.findall(text)]
     used_files = {lab.split(":", 1)[1] for lab in labels if ":" in lab}
-    filename = _pick_filename(info["filename"], src_path, used_files)
+    used_stems = {f.rsplit(".", 1)[0].lower() for f in used_files}
+    if src_path.is_dir():
+        used_stems |= {p.stem.lower() for p in src_path.iterdir()}
+    filename = _free_filename(info["filename"], used_stems)
     idx = _pick_index(set(NODE_ID_RE.findall(text)), labels)
     ys = [float(y) for y in Y_RE.findall(text)]
     y = int(max(ys) + 100) if ys else 100
 
-    stub = info["stub"]
-    if lang == "java":
-        class_name = Path(filename).stem
-        stub = stub.replace("public class Script", f"public class {class_name}")
+    stub = _stub_for(lang, filename)
 
     node_xml = GRAPHML_NODE.format(
         idx=idx, y=y, color=info["color"], filename=filename
