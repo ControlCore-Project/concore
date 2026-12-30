@@ -392,6 +392,23 @@ static void test_tryparam_comma_in_value() {
     rm("in1/concore.params");
 }
 
+static void test_tryparam_nested_dict() {
+    setup_dirs();
+    write_file("in1/concore.params",
+               "{'gain': 2.5, 'limits': {'lo': 0, 'hi': {'x': '}'}}, 'mode': 'fast'}");
+
+    Concore c;
+    c.delay = 0;
+    c.load_params();
+
+    check("nested dict keeps earlier key", c.tryparam("gain", "") == "2.5");
+    check("nested dict value kept as text",
+          c.tryparam("limits", "") == "{'lo': 0, 'hi': {'x': '}'}}");
+    check("nested dict keeps later key",   c.tryparam("mode", "") == "fast");
+
+    rm("in1/concore.params");
+}
+
 // ------------- main -------------------------------------------------------
 
 int main() {
@@ -433,6 +450,7 @@ int main() {
     test_load_params_semicolon_format();
     test_load_params_semicolon_bare_words();
     test_tryparam_comma_in_value();
+    test_tryparam_nested_dict();
 
     std::cout << "\n=== Results: " << passed << " passed, " << failed
               << " failed out of " << (passed + failed) << " tests ===\n";
