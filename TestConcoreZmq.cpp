@@ -95,6 +95,16 @@ static void test_write_zmq_fixture_cases() {
 
 // Same scenario as the Python test for issue #598: the reply to the first
 // request never comes, the REQ port must still be able to send again.
+static void test_write_zmq_keeps_full_precision() {
+    RepPeer peer("tcp://127.0.0.1:5594");
+    Concore c;
+    c.init_zmq_port("p", "connect", "tcp://127.0.0.1:5594", "REQ");
+    c.simtime = 2;
+    c.write("p", "data", std::vector<double>{3.141592653589793, 0.1, 1234567.0}, 0);
+    check("list payload keeps full precision",
+          peer.recv() == "[2, 3.141592653589793, 0.1, 1234567]");
+}
+
 static void test_req_recovers_after_missing_reply() {
     RepPeer peer("tcp://127.0.0.1:5592");
     concore_base::ZeroMQPort req("connect", "tcp://127.0.0.1:5592", ZMQ_REQ);
@@ -117,6 +127,7 @@ static void test_req_recovers_after_missing_reply() {
 int main() {
     test_round_trip();
     test_write_zmq_fixture_cases();
+    test_write_zmq_keeps_full_precision();
     test_req_recovers_after_missing_reply();
     std::cout << "\n" << passed << " passed, " << failed << " failed" << std::endl;
     return failed ? 1 : 0;

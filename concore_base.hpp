@@ -16,6 +16,8 @@
 #include <cstring>
 #include <stdexcept>
 #include <cctype>
+#include <cstdlib>
+#include <iomanip>
 
 #ifdef CONCORE_USE_ZMQ
 #include <zmq.hpp>
@@ -39,6 +41,18 @@ inline std::string stripquotes(const std::string& str) {
          (str.front() == '"'  && str.back() == '"')))
         return str.substr(1, str.size() - 2);
     return str;
+}
+
+// Shortest form that reads back as the same double, like Python's repr.
+// A plain << only keeps 6 digits (3.141592653589793 -> 3.14159).
+inline std::string format_double(double v) {
+    std::ostringstream ss;
+    for (int prec = 15; prec <= 17; ++prec) {
+        ss.str("");
+        ss << std::setprecision(prec) << v;
+        if (std::strtod(ss.str().c_str(), nullptr) == v) break;
+    }
+    return ss.str();
 }
 
 // ===================================================================
@@ -452,7 +466,7 @@ public:
         ss << "[";
         for (size_t i = 0; i < payload.size(); ++i) {
             if (i) ss << ", ";
-            ss << payload[i];
+            ss << format_double(payload[i]);
         }
         ss << "]";
         std::string msg = ss.str();
