@@ -32,6 +32,9 @@ public class TestConcoreApi {
         testReadParseError();
         testReadTraversalBlocked();
         testWriteTraversalBlocked();
+        testParamsSemicolonInsideQuotes();
+        testParamsSemicolonInsideBrackets();
+        testParamsUnbalancedValueKeepsPlainSplit();
 
         System.out.println("\n=== Results: " + passed + " passed, " + failed + " failed out of " + (passed + failed) + " tests ===");
         if (failed > 0) {
@@ -336,5 +339,34 @@ public class TestConcoreApi {
 
         concore.write(1, "../escape", Collections.singletonList((Object) 1.0), 0);
         check("write traversal blocked: no escaped file", false, Files.exists(tmp.resolve("escape")));
+    }
+
+    static ConcoreJavaRuntimeCore runtimeWithParams(String params) {
+        String base = basePath(makeTempDir());
+        writeFile(base, 1, "concore.params", params);
+        return new ConcoreJavaRuntimeCore(base, base, true);
+    }
+
+    static void testParamsSemicolonInsideQuotes() {
+        ConcoreJavaRuntimeCore rt = runtimeWithParams("msg=\"a;b;c\"; n=4; tag='x; y'");
+        check("params ';' in quotes: msg", "a;b;c", rt.tryParam("msg", null));
+        check("params ';' in quotes: n", 4, rt.tryParam("n", null));
+        check("params ';' in quotes: tag", "x; y", rt.tryParam("tag", null));
+    }
+
+    static void testParamsSemicolonInsideBrackets() {
+        ConcoreJavaRuntimeCore rt = runtimeWithParams("names=[\"x;y\", \"z\"];pair=(1, \";\");k=1");
+        check("params ';' in brackets: names", Arrays.asList("x;y", "z"), rt.tryParam("names", null));
+        check("params ';' in brackets: pair", Arrays.asList(1, ";"), rt.tryParam("pair", null));
+        check("params ';' in brackets: k", 1, rt.tryParam("k", null));
+    }
+
+    static void testParamsUnbalancedValueKeepsPlainSplit() {
+        ConcoreJavaRuntimeCore rt = runtimeWithParams("s=\"open;b=2");
+        check("params unbalanced: s", "\"open", rt.tryParam("s", null));
+        check("params unbalanced: b", 2, rt.tryParam("b", null));
+        rt = runtimeWithParams("label=it's ok;b=2");
+        check("params unbalanced: label", "it's ok", rt.tryParam("label", null));
+        check("params unbalanced: b after label", 2, rt.tryParam("b", null));
     }
 }
