@@ -5,6 +5,7 @@ read_with_status() returns (data, success_flag).
 Both update concore.last_read_status / concore_base.last_read_status.
 """
 
+import math
 import os
 import pytest
 
@@ -107,6 +108,38 @@ class TestReadFileParseError:
 
     def test_last_read_status_is_parse_error(self):
         self.concore.read(1, "ym", "[0, 0.0]")
+        assert self.concore.last_read_status == "PARSE_ERROR"
+
+
+class TestReadFileNonFinite:
+    """A nan or inf written by write() reads back instead of the default."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, temp_dir, monkeypatch):
+        import concore
+
+        self.concore = concore
+        monkeypatch.setattr(concore, "delay", 0)
+        monkeypatch.setattr(concore, "simtime", 0)
+        os.makedirs(os.path.join(temp_dir, "in1"), exist_ok=True)
+        monkeypatch.setattr(concore, "inpath", os.path.join(temp_dir, "in"))
+        monkeypatch.setattr(concore, "outpath", os.path.join(temp_dir, "in"))
+
+    def test_nan_and_inf_round_trip(self):
+        self.concore.write(1, "ym", [1.5, float("nan"), float("inf"), float("-inf")])
+        data, ok = self.concore.read_with_status(1, "ym", "[0, 0.0]")
+        assert ok is True
+        assert self.concore.last_read_status == "SUCCESS"
+        assert data[0] == 1.5
+        assert math.isnan(data[1])
+        assert data[2] == math.inf
+        assert data[3] == -math.inf
+
+    def test_unknown_name_is_still_parse_error(self):
+        with open(os.path.join(self.concore.inpath + "1", "ym"), "w") as f:
+            f.write("[0, foo]")
+        data, ok = self.concore.read_with_status(1, "ym", "[0, 0.0]")
+        assert ok is False
         assert self.concore.last_read_status == "PARSE_ERROR"
 
 
