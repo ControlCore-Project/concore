@@ -1,3 +1,4 @@
+import ast
 import time
 import logging
 import os
@@ -172,6 +173,38 @@ def safe_literal_eval(filename, defaultValue):
 # ===================================================================
 # Parameter Parsing
 # ===================================================================
+def _is_literal(value):
+    try:
+        literal_eval(value)
+        return True
+    except (ValueError, SyntaxError):
+        return False
+
+def _split_param_items(s):
+    """Split ``s`` on ';', keeping a quoted or bracketed value whole.
+
+    A value such as ``msg="a;b"`` or ``pts=[(1, 2); ...]`` would otherwise be
+    cut at its ';'. When a value starts like a literal but does not parse,
+    the following pieces are joined back on until it does. If no join
+    parses, the plain split is kept, so other params parse as before.
+    """
+    parts = s.split(";")
+    items = []
+    i = 0
+    while i < len(parts):
+        item = parts[i]
+        value = item.split("=", 1)[1].strip() if "=" in item else ""
+        if value and value[0] in "\"'[{(" and not _is_literal(value):
+            joined = item
+            for j in range(i + 1, len(parts)):
+                joined += ";" + parts[j]
+                if _is_literal(joined.split("=", 1)[1].strip()):
+                    item, i = joined, j
+                    break
+        items.append(item)
+        i += 1
+    return items
+
 def parse_params(sparams):
     params = {}
     if not sparams:
@@ -188,7 +221,7 @@ def parse_params(sparams):
         except (ValueError, SyntaxError):
             pass
 
-    for item in s.split(";"):
+    for item in _split_param_items(s):
         if "=" in item:
             key, value = item.split("=", 1)  # split only once
             key=key.strip()
@@ -236,6 +269,25 @@ last_read_status = "SUCCESS"
 # ===================================================================
 # I/O Handling (File + ZMQ)
 # ===================================================================
+
+_NONFINITE_NAMES = {"nan": float("nan"), "inf": float("inf")}
+
+
+class _NonFiniteToConstant(ast.NodeTransformer):
+    def visit_Name(self, node):
+        if node.id in _NONFINITE_NAMES:
+            return ast.copy_location(ast.Constant(_NONFINITE_NAMES[node.id]), node)
+        return node
+
+
+def _literal_eval_payload(text):
+    """literal_eval that also takes the bare nan/inf that write() puts in a file."""
+    try:
+        return literal_eval(text)
+    except (ValueError, SyntaxError):
+        tree = ast.parse(text.strip(), mode="eval")
+        return literal_eval(_NonFiniteToConstant().visit(tree))
+
 
 def unchanged(mod):
     """Check if global string `s` is unchanged since last call."""
@@ -357,8 +409,8 @@ def read(mod, port_identifier, name, initstr_val):
 
     # Try parsing
     try:
-        inval = literal_eval(ins)
-        if isinstance(inval, list) and len(inval) > 0: 
+        inval = _literal_eval_payload(ins)
+        if isinstance(inval, list) and len(inval) > 0:
             current_simtime_from_file = inval[0]
             if isinstance(current_simtime_from_file, (int, float)):
                  mod.simtime = max(mod.simtime, current_simtime_from_file)

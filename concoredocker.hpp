@@ -586,9 +586,9 @@ public:
             return;
         }
         if (!val.empty()) {
-            outfile << "[" << simtime + delta << ", ";
+            outfile << "[" << concore_base::format_double(simtime + delta) << ", ";
             for (size_t i = 0; i < val.size(); ++i) {
-                outfile << val[i] << (i + 1 < val.size() ? ", " : "");
+                outfile << concore_base::format_double(val[i]) << (i + 1 < val.size() ? ", " : "");
             }
             outfile << "]";
             // simtime must not be mutated here (issue #385).
@@ -607,8 +607,8 @@ public:
             std::ostringstream outfile;
             outfile << '[';
             for (size_t i = 0; i < val.size() - 1; i++)
-                outfile << val[i] << ',';
-            outfile << val[val.size() - 1] << ']';
+                outfile << concore_base::format_double(val[i]) << ',';
+            outfile << concore_base::format_double(val[val.size() - 1]) << ']';
             std::string result = outfile.str();
             if (result.size() > SHM_PAYLOAD_MAX) {
                 std::cerr << "ERROR: write_SM payload (" << result.size()

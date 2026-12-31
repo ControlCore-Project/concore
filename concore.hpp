@@ -91,7 +91,7 @@ private:
     double delay = 1;
     int retrycount = 0;
     double simtime;
-    int maxtime = 100;
+    double maxtime = 100;
     map <string, int> iport;
     map <string, int> oport;
     map <string, string> params;
@@ -788,8 +788,8 @@ private:
                 val.insert(val.begin(),simtime+delta);
                 outfile<<'[';
                 for(int i=0;i<val.size()-1;i++)
-                    outfile<<val[i]<<',';
-                outfile<<val[val.size()-1]<<']';
+                    outfile<<concore_base::format_double(val[i])<<',';
+                outfile<<concore_base::format_double(val[val.size()-1])<<']';
                 outfile.close();
                 // simtime must not be mutated here (issue #385).
                 note_write(delta);
@@ -851,8 +851,8 @@ private:
         val.insert(val.begin(),simtime+delta);
         outfile<<'[';
         for(int i=0;i<val.size()-1;i++)
-            outfile<<val[i]<<',';
-        outfile<<val[val.size()-1]<<']';
+            outfile<<concore_base::format_double(val[i])<<',';
+        outfile<<concore_base::format_double(val[val.size()-1])<<']';
         std::string result = outfile.str();
         if (result.size() >= SHM_SIZE) {
             throw std::runtime_error(
@@ -1125,9 +1125,9 @@ private:
      * @brief Sets maxtime from the concore.maxtime file, falling back to defaultValue.
      * @param defaultValue The fallback value if the file is missing.
      */
-    void default_maxtime(int defaultValue){
-        maxtime = (int)concore_base::load_maxtime(
-            inpath + "1/concore.maxtime", (double)defaultValue);
+    void default_maxtime(double defaultValue){
+        maxtime = concore_base::load_maxtime(
+            inpath + "1/concore.maxtime", defaultValue);
     }
 
     /**

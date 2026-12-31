@@ -33,6 +33,7 @@ public class TestConcoredockerApi {
         testReadTraversalBlocked();
         testWriteTraversalBlocked();
         testReqCanSendAfterMissingReply();
+        testZmqWriteAcceptsObjectArray();
 
         System.out.println("\n=== Results: " + passed + " passed, " + failed + " failed out of " + (passed + failed) + " tests ===");
         if (failed > 0) {
@@ -281,6 +282,26 @@ public class TestConcoredockerApi {
                 secondWriteSucceeded = false;
             }
             check("REQ can send again when reply is missing", true, secondWriteSucceeded);
+        } finally {
+            concoredocker.terminateZmq();
+            peer.close();
+            context.term();
+        }
+    }
+
+    static void testZmqWriteAcceptsObjectArray() {
+        ZMQ.Context context = ZMQ.context(1);
+        ZMQ.Socket peer = context.socket(ZMQ.PULL);
+        peer.setReceiveTimeOut(2000);
+        peer.setLinger(0);
+        int port = peer.bindToRandomPort("tcp://127.0.0.1");
+
+        concoredocker.terminateZmq();
+        concoredocker.resetState();
+        try {
+            concoredocker.initZmqPort("out", "connect", "tcp://127.0.0.1:" + port, "PUSH");
+            concoredocker.write("out", "u", new Object[]{1.5, 2.5}, 0);
+            check("zmq write Object[] sends the values", "[0.0, 1.5, 2.5]", peer.recvStr());
         } finally {
             concoredocker.terminateZmq();
             peer.close();

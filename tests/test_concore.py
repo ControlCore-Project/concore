@@ -288,6 +288,25 @@ class TestParseParams:
         params = parse_params(s)
         assert params == {"a": 1, "b": 2}
 
+    def test_semicolon_inside_quoted_value(self):
+        from concore import parse_params
+
+        params = parse_params("msg=\"a;b;c\"; n=4; tag='x; y'")
+        assert params == {"msg": "a;b;c", "n": 4, "tag": "x; y"}
+
+    def test_semicolon_inside_bracketed_value(self):
+        from concore import parse_params
+
+        params = parse_params('names=["x;y", "z"];pair=(1, ";");k=1')
+        assert params == {"names": ["x;y", "z"], "pair": (1, ";"), "k": 1}
+
+    def test_unbalanced_value_keeps_plain_split(self):
+        from concore import parse_params
+
+        assert parse_params('s="open;b=2') == {"s": '"open', "b": 2}
+        assert parse_params("label=it's ok;b=2") == {"label": "it's ok", "b": 2}
+        assert parse_params("a=;b=2") == {"a": "", "b": 2}
+
 
 class TestWriteZMQ:
     @pytest.fixture(autouse=True)

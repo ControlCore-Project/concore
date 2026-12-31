@@ -16,6 +16,8 @@
 #include <cstring>
 #include <stdexcept>
 #include <cctype>
+#include <cstdlib>
+#include <iomanip>
 
 #ifdef CONCORE_USE_ZMQ
 #include <zmq.hpp>
@@ -39,6 +41,18 @@ inline std::string stripquotes(const std::string& str) {
          (str.front() == '"'  && str.back() == '"')))
         return str.substr(1, str.size() - 2);
     return str;
+}
+
+// Shortest form that reads back as the same double, like Python's repr.
+// A plain << only keeps 6 digits (3.141592653589793 -> 3.14159).
+inline std::string format_double(double v) {
+    std::ostringstream ss;
+    for (int prec = 15; prec <= 17; ++prec) {
+        ss.str("");
+        ss << std::setprecision(prec) << v;
+        if (std::strtod(ss.str().c_str(), nullptr) == v) break;
+    }
+    return ss.str();
 }
 
 // ===================================================================
@@ -238,6 +252,29 @@ inline ConcoreValue parse_literal(const std::string& s) {
 }
 
 /**
+ * Skips a (possibly nested) dict literal starting at s[pos] == '{'.
+ * Braces inside quoted strings are ignored.
+ */
+inline void skip_literal_dict(const std::string& s, size_t& pos) {
+    int depth = 0;
+    while (pos < s.size()) {
+        char c = s[pos];
+        if (c == '\'' || c == '"') {
+            parse_literal_string(s, pos);
+            continue;
+        }
+        if (c == '{') {
+            ++depth;
+        } else if (c == '}' && --depth == 0) {
+            ++pos;
+            return;
+        }
+        ++pos;
+    }
+    throw std::runtime_error("Invalid concore payload: unterminated dict");
+}
+
+/**
  * Parses a Python-style dict string into a string→string map.
  * Format: {'key1': val1, 'key2': val2}
  * Handles both quoted and unquoted keys/values.
@@ -269,7 +306,10 @@ inline std::map<std::string, std::string> parsedict(const std::string& str) {
 
         skip_ws(trimmed, pos);
         size_t val_start = pos;
-        parse_literal_value(trimmed, pos);
+        if (pos < trimmed.size() && trimmed[pos] == '{')
+            skip_literal_dict(trimmed, pos);  // nested dict: keep its text as the value
+        else
+            parse_literal_value(trimmed, pos);
         std::string val = stripquotes(stripstr(trimmed.substr(val_start, pos - val_start)));
 
         if (!key.empty()) result[key] = val;
@@ -452,7 +492,7 @@ public:
         ss << "[";
         for (size_t i = 0; i < payload.size(); ++i) {
             if (i) ss << ", ";
-            ss << payload[i];
+            ss << format_double(payload[i]);
         }
         ss << "]";
         std::string msg = ss.str();

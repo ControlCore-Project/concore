@@ -134,6 +134,24 @@ static void test_write_FM_creates_file() {
     rm("out1/w_out");
 }
 
+static void test_write_FM_keeps_full_precision() {
+    setup_dirs();
+
+    Concore c;
+    c.delay = 0;
+    c.simtime = 2.0;
+
+    c.write_FM(1, "w_prec", vector<double>{3.141592653589793, 0.1, 1234567.0});
+
+    std::ifstream f("out1/w_prec");
+    std::ostringstream ss;
+    ss << f.rdbuf();
+
+    check("write_FM keeps full precision", ss.str() == "[2,3.141592653589793,0.1,1234567]");
+
+    rm("out1/w_prec");
+}
+
 // ------------- unchanged() -----------------------------------------------
 
 // issue #608: write() leaves simtime alone, the next read moves it forward
@@ -280,6 +298,19 @@ static void test_default_maxtime_reads_file() {
     rm("in1/concore.maxtime");
 }
 
+static void test_default_maxtime_keeps_fraction() {
+    setup_dirs();
+    write_file("in1/concore.maxtime", "2.5");
+
+    Concore c;
+    c.delay = 0;
+    c.default_maxtime(100);
+
+    check("default_maxtime from file==2.5", c.maxtime == 2.5);
+
+    rm("in1/concore.maxtime");
+}
+
 static void test_default_maxtime_fallback() {
     rm("in1/concore.maxtime");
 
@@ -361,6 +392,23 @@ static void test_tryparam_comma_in_value() {
     rm("in1/concore.params");
 }
 
+static void test_tryparam_nested_dict() {
+    setup_dirs();
+    write_file("in1/concore.params",
+               "{'gain': 2.5, 'limits': {'lo': 0, 'hi': {'x': '}'}}, 'mode': 'fast'}");
+
+    Concore c;
+    c.delay = 0;
+    c.load_params();
+
+    check("nested dict keeps earlier key", c.tryparam("gain", "") == "2.5");
+    check("nested dict value kept as text",
+          c.tryparam("limits", "") == "{'lo': 0, 'hi': {'x': '}'}}");
+    check("nested dict keeps later key",   c.tryparam("mode", "") == "fast");
+
+    rm("in1/concore.params");
+}
+
 // ------------- main -------------------------------------------------------
 
 int main() {
@@ -371,6 +419,7 @@ int main() {
     test_read_FM_missing_file_uses_initstr();
     test_read_result_missing_file_status();
     test_write_FM_creates_file();
+    test_write_FM_keeps_full_precision();
     test_write_moves_simtime_forward_on_next_read();
     test_writes_in_one_step_advance_once();
 
@@ -392,6 +441,7 @@ int main() {
 
     // default_maxtime()
     test_default_maxtime_reads_file();
+    test_default_maxtime_keeps_fraction();
     test_default_maxtime_fallback();
 
     // tryparam()
@@ -400,6 +450,7 @@ int main() {
     test_load_params_semicolon_format();
     test_load_params_semicolon_bare_words();
     test_tryparam_comma_in_value();
+    test_tryparam_nested_dict();
 
     std::cout << "\n=== Results: " << passed << " passed, " << failed
               << " failed out of " << (passed + failed) << " tests ===\n";

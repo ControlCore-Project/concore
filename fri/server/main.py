@@ -66,6 +66,20 @@ def validate_text_field(value, field_name, max_length=None):
         raise ValueError(f"Invalid {field_name}: too long (max {max_length} characters)")
     return True
 
+# cmd.exe runs these as operators even when the args are passed as a list with shell=True
+CMD_METACHARS = re.compile(r'[&|<>^%!"\r\n]')
+
+def validate_run_args(maxtime, params):
+    """Validate maxtime/params before they reach the maxtime/params scripts."""
+    if maxtime:
+        try:
+            float(maxtime)
+        except ValueError:
+            raise ValueError("Invalid maxtime: must be a number")
+    if params and platform.uname()[0] == 'Windows' and CMD_METACHARS.search(params):
+        raise ValueError("Invalid params: contains characters cmd.exe treats as commands")
+    return True
+
 def get_error_output(e):
     """Extract error output from CalledProcessError, preferring stderr then output."""
     raw_output = None
@@ -189,6 +203,15 @@ def build(dir):
     maxtime = request.args.get('maxtime')
     apikey = request.args.get('apikey') 
     out_dir = request.args.get('outdir')
+    try:
+        validate_input(graphml_file, 'fetch', required=True)
+        validate_input(out_dir, 'outdir')
+        validate_input(apikey, 'apikey')
+        validate_run_args(maxtime, params)
+    except ValueError as e:
+        resp = jsonify({'message': str(e)})
+        resp.status_code = 400
+        return resp
     output_str = ""
     if(apikey == None):
         dirname = secure_filename(dir)
@@ -332,6 +355,12 @@ def clear(dir):
     unlock = request.args.get('unlock')
     params = request.args.get('params')
     maxtime = request.args.get('maxtime')
+    try:
+        validate_run_args(maxtime, params)
+    except ValueError as e:
+        resp = jsonify({'message': str(e)})
+        resp.status_code = 400
+        return resp
     dir_name = secure_filename(dir)
     dir_path = os.path.abspath(os.path.join(concore_path, dir_name))
     if(platform.uname()[0]=='Windows'):
