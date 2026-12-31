@@ -112,3 +112,23 @@ def test_clean_does_not_follow_symlink_out_of_study(tmp_path):
     result = CliRunner().invoke(cli, ["clean", str(study), "-y"])
     assert result.exit_code == 0
     assert (outside / "precious.txt").exists()
+
+
+def test_clean_handles_nodes_without_port_dirs(tmp_path):
+    study = tmp_path / "zmq_study"
+    (study / "src").mkdir(parents=True)
+    node = study / "CZ"
+    node.mkdir()
+    (node / "concore.iport").write_text('{"0x5000_u": 1}\n')
+    (node / "concore.oport").write_text('{"0x5001_y": 1}\n')
+    (node / "controller.py").write_text("code\n")
+    (node / "concoreout.txt").write_text("log\n")
+    (node / "concorepid").write_text("99999999\n")
+
+    result = CliRunner().invoke(cli, ["clean", str(study), "-y"])
+    assert result.exit_code == 0
+    assert not (node / "concoreout.txt").exists()
+    assert not (node / "concorepid").exists()
+    assert (node / "controller.py").exists()
+    assert (node / "concore.iport").exists()
+    assert (node / "concore.oport").exists()

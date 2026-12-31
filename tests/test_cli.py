@@ -1166,6 +1166,46 @@ class TestConcoreCLI(unittest.TestCase):
             self.assertEqual(insp_payload["nodes"]["by_language"].get("julia"), 1)
             self.assertEqual(insp_payload["nodes"]["list"][0]["language"], "julia")
 
+    def test_watch_once_detects_nodes_without_port_dirs(self):
+        with self.runner.isolated_filesystem(temp_dir=self.temp_dir):
+            study = Path("zmq_study")
+            (study / "src").mkdir(parents=True)
+            node = study / "CZ"
+            node.mkdir()
+            (node / "concore.iport").write_text("{}\n")
+            (node / "concore.oport").write_text("{}\n")
+            (node / "controller.py").write_text("pass\n")
+
+            result = self.runner.invoke(cli, ["watch", str(study), "--once"])
+            self.assertEqual(result.exit_code, 0)
+            self.assertIn("1 node(s), 0 edge(s)", result.output)
+            self.assertIn("CZ", result.output)
+            self.assertIn("controller.py", result.output)
+            self.assertNotIn("No nodes or edge directories found", result.output)
+
+    def test_clean_detects_nodes_without_port_dirs(self):
+        with self.runner.isolated_filesystem(temp_dir=self.temp_dir):
+            study = Path("single_study")
+            (study / "src").mkdir(parents=True)
+            node = study / "N1"
+            node.mkdir()
+            (node / "concore.iport").write_text("{}\n")
+            (node / "concore.oport").write_text("{}\n")
+            (node / "script.py").write_text("pass\n")
+            (node / "concoreout.txt").write_text("done\n")
+
+            result = self.runner.invoke(cli, ["clean", str(study), "-y"])
+            self.assertEqual(result.exit_code, 0)
+            self.assertFalse((node / "concoreout.txt").exists())
+            self.assertTrue((node / "script.py").exists())
+            self.assertTrue((node / "concore.iport").exists())
+
+            plain = Path("plain")
+            plain.mkdir()
+            plain_res = self.runner.invoke(cli, ["clean", str(plain), "-y"])
+            self.assertEqual(plain_res.exit_code, 1)
+            self.assertIn("no nodes found", plain_res.output)
+
 
 if __name__ == "__main__":
     unittest.main()
