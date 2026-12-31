@@ -118,10 +118,10 @@ def test_windows_scripts_copy_and_launch_julia_node(tmp_path):
     assert "copy .\\src\\concore.jl .\\CZ\\concore.jl" in build
 
     run = read_script(out_dir, "run", windows=True)
-    assert 'start /B /D "CZ" "julia" "controller_jl.jl" >"CZ"\\concoreout.txt' in run
+    assert 'start "" /B /D "CZ" "julia" "controller_jl.jl" >"CZ"\\concoreout.txt' in run
 
     debug = read_script(out_dir, "debug", windows=True)
-    assert 'start /D "CZ" cmd /K "julia" "controller_jl.jl"' in debug
+    assert 'start /D "CZ" cmd /K ""julia" "controller_jl.jl""' in debug
 
 
 def test_julia_executable_can_be_overridden_with_env(tmp_path):
