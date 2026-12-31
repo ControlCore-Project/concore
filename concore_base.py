@@ -172,6 +172,38 @@ def safe_literal_eval(filename, defaultValue):
 # ===================================================================
 # Parameter Parsing
 # ===================================================================
+def _is_literal(value):
+    try:
+        literal_eval(value)
+        return True
+    except (ValueError, SyntaxError):
+        return False
+
+def _split_param_items(s):
+    """Split ``s`` on ';', keeping a quoted or bracketed value whole.
+
+    A value such as ``msg="a;b"`` or ``pts=[(1, 2); ...]`` would otherwise be
+    cut at its ';'. When a value starts like a literal but does not parse,
+    the following pieces are joined back on until it does. If no join
+    parses, the plain split is kept, so other params parse as before.
+    """
+    parts = s.split(";")
+    items = []
+    i = 0
+    while i < len(parts):
+        item = parts[i]
+        value = item.split("=", 1)[1].strip() if "=" in item else ""
+        if value and value[0] in "\"'[{(" and not _is_literal(value):
+            joined = item
+            for j in range(i + 1, len(parts)):
+                joined += ";" + parts[j]
+                if _is_literal(joined.split("=", 1)[1].strip()):
+                    item, i = joined, j
+                    break
+        items.append(item)
+        i += 1
+    return items
+
 def parse_params(sparams):
     params = {}
     if not sparams:
@@ -188,7 +220,7 @@ def parse_params(sparams):
         except (ValueError, SyntaxError):
             pass
 
-    for item in s.split(";"):
+    for item in _split_param_items(s):
         if "=" in item:
             key, value = item.split("=", 1)  # split only once
             key=key.strip()
