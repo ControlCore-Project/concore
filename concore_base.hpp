@@ -499,8 +499,9 @@ public:
         for (int attempt = 0; attempt < 5; ++attempt) {
             try {
                 zmq::message_t zmsg(msg.begin(), msg.end());
-                socket.send(zmsg, zmq::send_flags::none);
-                return;
+                // send() returns an empty result on timeout, it does not throw
+                if (socket.send(zmsg, zmq::send_flags::none))
+                    return;
             } catch (const zmq::error_t&) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(500));
             }
@@ -515,8 +516,9 @@ public:
         for (int attempt = 0; attempt < 5; ++attempt) {
             try {
                 zmq::message_t zmsg(msg.begin(), msg.end());
-                socket.send(zmsg, zmq::send_flags::none);
-                return;
+                // send() returns an empty result on timeout, it does not throw
+                if (socket.send(zmsg, zmq::send_flags::none))
+                    return;
             } catch (const zmq::error_t&) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(500));
             }
