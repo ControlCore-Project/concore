@@ -383,6 +383,62 @@ inline std::map<std::string, std::string> safe_literal_eval_dict(
 }
 
 /**
+ * True when the text is one whole literal (string, number, list, tuple
+ * or dict).
+ */
+inline bool is_param_literal(const std::string& v) {
+    try {
+        size_t pos = 0;
+        if (!v.empty() && v.front() == '{')
+            skip_literal_dict(v, pos);
+        else
+            parse_literal_value(v, pos);
+        skip_ws(v, pos);
+        return pos == v.size();
+    } catch (...) {
+        return false;
+    }
+}
+
+/**
+ * Splits on ';' but keeps a quoted or bracketed value like msg="a;b"
+ * whole: when a value starts like a literal and does not parse, the next
+ * pieces are joined back on until it does. If none parses, the plain
+ * split is kept. Same as _split_param_items in concore_base.py.
+ */
+inline std::vector<std::string> split_param_items(const std::string& s) {
+    std::vector<std::string> parts;
+    size_t start = 0;
+    while (true) {
+        size_t semi = s.find(';', start);
+        parts.push_back(s.substr(start, semi == std::string::npos ? std::string::npos : semi - start));
+        if (semi == std::string::npos) break;
+        start = semi + 1;
+    }
+
+    std::vector<std::string> items;
+    for (size_t i = 0; i < parts.size(); ++i) {
+        std::string item = parts[i];
+        size_t eq = item.find('=');
+        std::string value = eq == std::string::npos ? "" : stripstr(item.substr(eq + 1));
+        if (!value.empty() && std::string("\"'[{(").find(value[0]) != std::string::npos &&
+            !is_param_literal(value)) {
+            std::string joined = item;
+            for (size_t j = i + 1; j < parts.size(); ++j) {
+                joined += ";" + parts[j];
+                if (is_param_literal(stripstr(joined.substr(eq + 1)))) {
+                    item = joined;
+                    i = j;
+                    break;
+                }
+            }
+        }
+        items.push_back(item);
+    }
+    return items;
+}
+
+/**
  * Loads simulation parameters from a concore.params file.
  * Handles Windows quote wrapping, semicolon-separated key=value,
  * and dict-literal format.
@@ -411,9 +467,7 @@ inline std::map<std::string, std::string> load_params(const std::string& params_
 
     // Otherwise split semicolon-separated key=value, keeping bare words as strings
     std::map<std::string, std::string> result;
-    std::stringstream items(sparams);
-    std::string item;
-    while (std::getline(items, item, ';')) {
+    for (const std::string& item : split_param_items(sparams)) {
         size_t eq = item.find('=');
         if (eq == std::string::npos) continue;
         std::string key = stripstr(item.substr(0, eq));

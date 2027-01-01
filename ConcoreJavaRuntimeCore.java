@@ -87,7 +87,7 @@ class ConcoreJavaRuntimeCore {
             } catch (Exception e) {
             }
         }
-        for (String item : trimmed.split(";")) {
+        for (String item : splitParamItems(trimmed)) {
             if (item.contains("=")) {
                 String[] parts = item.split("=", 2);
                 String key = parts[0].trim();
@@ -100,6 +100,42 @@ class ConcoreJavaRuntimeCore {
             }
         }
         return result;
+    }
+
+    private static boolean isLiteral(String value) {
+        try {
+            literalEval(value);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // Splits on ';' but keeps a quoted or bracketed value like msg="a;b"
+    // whole: when a value starts like a literal and does not parse, the next
+    // pieces are joined back on until it does. If none parses, the plain
+    // split is kept. Same as _split_param_items in concore_base.py.
+    private static List<String> splitParamItems(String s) {
+        String[] parts = s.split(";", -1);
+        List<String> items = new ArrayList<>();
+        for (int i = 0; i < parts.length; i++) {
+            String item = parts[i];
+            int eq = item.indexOf('=');
+            String value = eq >= 0 ? item.substring(eq + 1).trim() : "";
+            if (!value.isEmpty() && "\"'[{(".indexOf(value.charAt(0)) >= 0 && !isLiteral(value)) {
+                String joined = item;
+                for (int j = i + 1; j < parts.length; j++) {
+                    joined += ";" + parts[j];
+                    if (isLiteral(joined.substring(eq + 1).trim())) {
+                        item = joined;
+                        i = j;
+                        break;
+                    }
+                }
+            }
+            items.add(item);
+        }
+        return items;
     }
 
     private static Map<String, Object> parseFile(String filename) throws IOException {

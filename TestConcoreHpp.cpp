@@ -409,6 +409,40 @@ static void test_tryparam_nested_dict() {
     rm("in1/concore.params");
 }
 
+static void test_load_params_semicolon_inside_value() {
+    setup_dirs();
+    write_file("in1/concore.params",
+               "msg=\"a;b;c\"; n=4; tag='x; y';names=[\"x;y\", \"z\"];pair=(1, \";\")");
+
+    Concore c;
+    c.delay = 0;
+    c.load_params();
+
+    check("';' in quotes keeps msg",   c.tryparam("msg", "") == "a;b;c");
+    check("';' in quotes keeps n",     c.tryparam("n", "") == "4");
+    check("';' in quotes keeps tag",   c.tryparam("tag", "") == "x; y");
+    check("';' in brackets keeps list", c.tryparam("names", "") == "[\"x;y\", \"z\"]");
+    check("';' in brackets keeps tuple", c.tryparam("pair", "") == "(1, \";\")");
+
+    rm("in1/concore.params");
+}
+
+static void test_load_params_unbalanced_value_keeps_plain_split() {
+    setup_dirs();
+    write_file("in1/concore.params", "s=\"open;b=2;label=it's ok;c=3");
+
+    Concore c;
+    c.delay = 0;
+    c.load_params();
+
+    check("unbalanced quote keeps plain split", c.tryparam("s", "") == "\"open");
+    check("unbalanced quote keeps next key",    c.tryparam("b", "") == "2");
+    check("apostrophe in bare word kept",       c.tryparam("label", "") == "it's ok");
+    check("apostrophe keeps next key",          c.tryparam("c", "") == "3");
+
+    rm("in1/concore.params");
+}
+
 // ------------- main -------------------------------------------------------
 
 int main() {
@@ -451,6 +485,8 @@ int main() {
     test_load_params_semicolon_bare_words();
     test_tryparam_comma_in_value();
     test_tryparam_nested_dict();
+    test_load_params_semicolon_inside_value();
+    test_load_params_unbalanced_value_keeps_plain_split();
 
     std::cout << "\n=== Results: " << passed << " passed, " << failed
               << " failed out of " << (passed + failed) << " tests ===\n";
