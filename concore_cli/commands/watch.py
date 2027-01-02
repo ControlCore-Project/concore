@@ -133,21 +133,27 @@ def _node_table(nodes):
     return table
 
 
+_PORT_DIR_RE = re.compile(r"^(in|out)\d+$")
+_SKIP_DIRS = {"src", "__pycache__", ".git"}
+
+
+def _is_node_dir(entry):
+    """Return True if entry is a built node directory (port links or concore port files)."""
+    if (entry / "concore.iport").is_file() and (entry / "concore.oport").is_file():
+        return True
+    return any(c.is_dir() and _PORT_DIR_RE.match(c.name) for c in entry.iterdir())
+
+
 def _find_nodes(study_path):
     nodes = []
-    port_re = re.compile(r"^(in|out)\d+$")
-    skip = {"src", "__pycache__", ".git"}
     for entry in study_path.iterdir():
-        if not entry.is_dir() or entry.name in skip or entry.name.startswith("."):
+        if not entry.is_dir() or entry.name in _SKIP_DIRS or entry.name.startswith("."):
             continue
         try:
-            has_ports = any(
-                c.is_dir() and port_re.match(c.name) for c in entry.iterdir()
-            )
-        except PermissionError:
+            if _is_node_dir(entry):
+                nodes.append((entry.name, entry))
+        except OSError:
             continue
-        if has_ports:
-            nodes.append((entry.name, entry))
     return nodes
 
 
@@ -155,16 +161,19 @@ def _find_edges(study_path, nodes=None):
     if nodes is None:
         nodes = _find_nodes(study_path)
     node_names = {name for name, _ in nodes}
-    skip = {"src", "__pycache__", ".git"}
     edges = []
     for entry in study_path.iterdir():
         if not entry.is_dir():
             continue
-        if entry.name in skip or entry.name in node_names or entry.name.startswith("."):
+        if (
+            entry.name in _SKIP_DIRS
+            or entry.name in node_names
+            or entry.name.startswith(".")
+        ):
             continue
         try:
             has_file = any(f.is_file() for f in entry.iterdir())
-        except PermissionError:
+        except OSError:
             continue
         if has_file:
             edges.append((entry.name, entry))

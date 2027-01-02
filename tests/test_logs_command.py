@@ -96,3 +96,23 @@ def test_logs_follow_prints_new_lines(tmp_path, monkeypatch):
     assert result.exit_code == 0
     assert "old" in result.output
     assert "new1" in result.output and "new2" in result.output
+
+
+def test_logs_finds_nodes_without_port_dirs(tmp_path):
+    study = tmp_path / "study"
+    (study / "src").mkdir(parents=True)
+    for name, log_text in (("CZ", "ctrl ready\n"), ("PZ", "plant ready\n")):
+        node = study / name
+        node.mkdir()
+        (node / "concore.iport").write_text("{}\n")
+        (node / "concore.oport").write_text("{}\n")
+        (node / "concoreout.txt").write_text(log_text)
+
+    all_res = CliRunner().invoke(cli, ["logs", str(study)])
+    assert all_res.exit_code == 0
+    assert "== CZ ==" in all_res.output and "[CZ] ctrl ready" in all_res.output
+    assert "== PZ ==" in all_res.output and "[PZ] plant ready" in all_res.output
+
+    single_res = CliRunner().invoke(cli, ["logs", str(study), "CZ"])
+    assert single_res.exit_code == 0
+    assert "ctrl ready" in single_res.output
