@@ -854,21 +854,14 @@ private:
             outfile<<concore_base::format_double(val[i])<<',';
         outfile<<concore_base::format_double(val[val.size()-1])<<']';
         std::string result = outfile.str();
-        if (result.size() >= SHM_SIZE) {
+        if (result.size() > SHM_PAYLOAD_MAX) {
             throw std::runtime_error(
                 "concore SHM write failed: payload (" +
                 std::to_string(result.size()) +
-                " bytes) exceeds SHM_SIZE (" +
-                std::to_string(SHM_SIZE) +
+                " bytes) exceeds the limit (" +
+                std::to_string(SHM_PAYLOAD_MAX) +
                 "). Aborting. No data written. Increase SHM_SIZE in concore.hpp."
             );
-        }
-        const size_t max_payload = SHM_PAYLOAD_MAX;
-        if (result.size() > max_payload) {
-            std::cerr << "ERROR: write_SM payload (" << result.size()
-                      << " bytes) exceeds " << max_payload
-                      << "-byte shared memory limit. Data truncated!" << std::endl;
-            result.resize(max_payload);
         }
         try {
             if(shmId_create == -1){
@@ -916,12 +909,12 @@ private:
     void write_SM(int port, string name, string val, int delta=0){
         chrono::milliseconds timespan((int)(2000*delay));
         this_thread::sleep_for(timespan);
-        if (val.size() >= SHM_SIZE) {
+        if (val.size() > SHM_PAYLOAD_MAX) {
             throw std::runtime_error(
                 "concore SHM write failed: payload (" +
                 std::to_string(val.size()) +
-                " bytes) exceeds SHM_SIZE (" +
-                std::to_string(SHM_SIZE) +
+                " bytes) exceeds the limit (" +
+                std::to_string(SHM_PAYLOAD_MAX) +
                 "). Aborting. No data written. Increase SHM_SIZE in concore.hpp."
             );
         }
@@ -931,13 +924,6 @@ private:
             }
             if (sharedData_create == nullptr)
                 throw 506;
-            const size_t max_payload = SHM_PAYLOAD_MAX;
-            if (val.size() > max_payload) {
-                std::cerr << "ERROR: write_SM payload (" << val.size()
-                          << " bytes) exceeds " << max_payload
-                          << "-byte shared memory limit. Data truncated!" << std::endl;
-                val.resize(max_payload);
-            }
 #ifdef __linux__
             if (!shm_sem_acquire(semId_create))
                 throw 507;

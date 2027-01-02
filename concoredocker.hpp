@@ -611,10 +611,13 @@ public:
             outfile << concore_base::format_double(val[val.size() - 1]) << ']';
             std::string result = outfile.str();
             if (result.size() > SHM_PAYLOAD_MAX) {
-                std::cerr << "ERROR: write_SM payload (" << result.size()
-                          << " bytes) exceeds " << SHM_PAYLOAD_MAX
-                          << "-byte shared memory limit. Data truncated!" << std::endl;
-                result.resize(SHM_PAYLOAD_MAX);
+                throw std::runtime_error(
+                    "concore SHM write failed: payload (" +
+                    std::to_string(result.size()) +
+                    " bytes) exceeds the limit (" +
+                    std::to_string(SHM_PAYLOAD_MAX) +
+                    "). Aborting. No data written. Increase SHM_SIZE in concoredocker.hpp."
+                );
             }
             if (!shm_sem_acquire(semId_create))
                 throw 507;
@@ -629,6 +632,8 @@ public:
             }
             shm_sem_release(semId_create);
             note_write(delta);
+        } catch (const std::runtime_error&) {
+            throw; // payload too large: fail like concore.hpp instead of skipping
         } catch (...) {
             std::cerr << "skipping +" << outpath << port << "/" << name << "\n";
         }
